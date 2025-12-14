@@ -1,0 +1,710 @@
+// src/SearchPage.jsx
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { Search, Mic, Globe, TrendingUp, Waves } from 'lucide-react';
+import axios from 'axios';
+import FilterPage from '../component/FilterPage';
+import Map2D from '../component/2dmap';
+import Map3D from '../component/3dmap';
+import DataVisualization from '../component/DataVisualization';
+import logo from "../Assets/Oceanlogo2.svg"
+import SummarySection from '../component/SummarySection';
+import AISummary from '../component/AISummary';
+import AOS from 'aos';
+import 'aos/dist/aos.css';
+
+
+// --- SCHEMA MAP for Dynamic Inference ---
+// Keys should be lowercase for case-insensitive matching
+const PARAMETER_SCHEMA_MAP = {
+  // Temperature
+  'max_temp': ['Max Temperature', '°C', 'red'],
+  'max_temperature': ['Max Temperature', '°C', 'red'],
+  'maximum_temperature': ['Max Temperature', '°C', 'red'],
+  'maximum temperature': ['Max Temperature', '°C', 'red'],
+  'max temp': ['Max Temperature', '°C', 'red'],
+  'min_temp': ['Min Temperature', '°C', 'red'],
+  'min_temperature': ['Min Temperature', '°C', 'red'],
+  'minimum_temperature': ['Min Temperature', '°C', 'red'],
+  'minimum temperature': ['Min Temperature', '°C', 'red'],
+  'min temp': ['Min Temperature', '°C', 'red'],
+  'temp': ['Temperature', '°C', 'red'],
+  'temperature': ['Temperature', '°C', 'red'],
+  'temperture': ['Temperature', '°C', 'red'],
+  'sst': ['Sea Surface Temp', '°C', 'red'],
+
+  // Salinity
+  'sal': ['Salinity', 'PSU', 'blue'],
+  'salinity': ['Salinity', 'PSU', 'blue'],
+  'psal': ['Salinity', 'PSU', 'blue'],
+  'max_sal': ['Max Salinity', 'PSU', 'blue'],
+  'max_salinity': ['Max Salinity', 'PSU', 'blue'],
+  'maximum_salinity': ['Max Salinity', 'PSU', 'blue'],
+  'maximum salinity': ['Max Salinity', 'PSU', 'blue'],
+  'max salinity': ['Max Salinity', 'PSU', 'blue'],
+  'min_sal': ['Min Salinity', 'PSU', 'blue'],
+  'min_salinity': ['Min Salinity', 'PSU', 'blue'],
+  'minimum_salinity': ['Min Salinity', 'PSU', 'blue'],
+  'minimum salinity': ['Min Salinity', 'PSU', 'blue'],
+  'min salinity': ['Min Salinity', 'PSU', 'blue'],
+
+  // Oxygen
+  'doxy': ['Dissolved Oxygen', 'µmol/kg', 'green'],
+  'oxygen': ['Dissolved Oxygen', 'µmol/kg', 'green'],
+  'dissolved_oxygen': ['Dissolved Oxygen', 'µmol/kg', 'green'],
+  'do': ['Dissolved Oxygen', 'µmol/kg', 'green'],
+  'o2': ['Dissolved Oxygen', 'µmol/kg', 'green'],
+  'max_doxy': ['Max Dissolved Oxygen', 'µmol/kg', 'green'],
+  'max_oxygen': ['Max Dissolved Oxygen', 'µmol/kg', 'green'],
+  'maximum_oxygen': ['Max Dissolved Oxygen', 'µmol/kg', 'green'],
+  'min_doxy': ['Min Dissolved Oxygen', 'µmol/kg', 'green'],
+  'min_oxygen': ['Min Dissolved Oxygen', 'µmol/kg', 'green'],
+  'minimum_oxygen': ['Min Dissolved Oxygen', 'µmol/kg', 'green'],
+
+  // Chlorophyll
+  'chla': ['Chlorophyll-a', 'mg/m³', 'purple'],
+  'chl': ['Chlorophyll-a', 'mg/m³', 'purple'],
+  'chlorophyll': ['Chlorophyll-a', 'mg/m³', 'purple'],
+  'chlorophyll-a': ['Chlorophyll-a', 'mg/m³', 'purple'],
+  'max_chla': ['Max Chlorophyll-a', 'mg/m³', 'purple'],
+  'max_chlorophyll': ['Max Chlorophyll-a', 'mg/m³', 'purple'],
+  'maximum_chlorophyll': ['Max Chlorophyll-a', 'mg/m³', 'purple'],
+  'min_chla': ['Min Chlorophyll-a', 'mg/m³', 'purple'],
+  'min_chlorophyll': ['Min Chlorophyll-a', 'mg/m³', 'purple'],
+  'minimum_chlorophyll': ['Min Chlorophyll-a', 'mg/m³', 'purple'],
+
+  // Nitrate
+  'nitrate': ['Nitrate', 'µmol/kg', 'brown'],
+  'no3': ['Nitrate', 'µmol/kg', 'brown'],
+  'max_nitrate': ['Max Nitrate', 'µmol/kg', 'brown'],
+  'maximum_nitrate': ['Max Nitrate', 'µmol/kg', 'brown'],
+  'min_nitrate': ['Min Nitrate', 'µmol/kg', 'brown'],
+  'minimum_nitrate': ['Min Nitrate', 'µmol/kg', 'brown'],
+
+  // pH
+  'ph': ['pH', 'pH', 'orange'],
+  'ph_value': ['pH', 'pH', 'orange'],
+  'max_ph': ['Max pH', 'pH', 'orange'],
+  'min_ph': ['Min pH', 'pH', 'orange'],
+
+  // Backscatter / Turbidity
+  'bbp700': ['Particulate Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+  'backscatter': ['Particulate Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+  'turbidity': ['Turbidity', 'NTU', 'cyan'],
+  'max_bbp700': ['Max Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+  'max_backscatter': ['Max Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+  'min_bbp700': ['Min Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+  'min_backscatter': ['Min Backscatter', 'm⁻¹sr⁻¹', 'cyan'],
+
+  // Depth / Pressure
+  'depth': ['Depth', 'meters', 'gray'],
+  'depth_m': ['Depth', 'meters', 'gray'],
+  'depth m': ['Depth', 'meters', 'gray'],
+  'pressure': ['Pressure', 'dbar', 'gray'],
+  'pres': ['Pressure', 'dbar', 'gray'],
+  'max_depth': ['Max Depth', 'meters', 'gray'],
+  'min_depth': ['Min Depth', 'meters', 'gray'],
+};
+
+const MOCK_RESPONSE = {
+  explain:
+    'Selects the maximum sea surface temperature, salinity, and Chlorophyll-a near latitude -35 in the Indian Ocean.',
+  sql:
+    'SELECT f.float_id, f.cycle, f.profile_number, f.lat, f.lon, f.juld, MAX(m.temp) as max_temp, MAX(m.sal) as sal, MAX(m.chla) as chla FROM measurements m JOIN floats f ON (...) WHERE f.lat BETWEEN :p1 AND :p2 AND m.depth <= :p3 GROUP BY f.float_id, f.cycle, f.profile_number, f.lat, f.lon, f.juld ORDER BY f.juld DESC LIMIT :p0',
+  params: { p0: 200, p1: -36, p2: -34, p3: 10 },
+  rows: [
+    { float_id: '1902043', lat: -35.63, lon: 37.18, max_temp: 19.1, sal: 35.1, chla: 0.5, o2: 55.0 },
+    { float_id: '1902044', lat: -35.64, lon: 37.19, max_temp: 25.0, sal: 36.0, chla: 0.1, ox: 20 },
+    { float_id: '1902045', lat: -35.62, lon: 37.17, max_temp: 15.0, sal: 34.5, chla: 0.8, o3: 20 },
+  ],
+};
+
+export default function SearchPage() {
+  const formRef = useRef(null);
+  const [queryValue, setQueryValue] = useState('Max temperature and salinity near latitude -35 in the Indian Ocean');
+  const [loading, setLoading] = useState(false);
+
+  // 3D state
+  const [show3D, setShow3D] = useState(false);
+  const [threeDCenter, setThreeDCenter] = useState(null);
+  const [threeDPoints, setThreeDPoints] = useState([]);
+
+  // backend-driven state
+  const [parameters, setParameters] = useState([]);
+  const [rows, setRows] = useState([]);
+  const [activeFilters, setActiveFilters] = useState({});
+  const [explain, setExplain] = useState('');
+  const [sql, setSql] = useState('');
+
+  // New state for value-based filtering
+  const [parameterBounds, setParameterBounds] = useState({});
+  const [valueFilters, setValueFilters] = useState({});
+
+  // Initialize AOS
+  useEffect(() => {
+    AOS.init({
+      duration: 800,
+      once: true,
+      offset: 100,
+    });
+  }, []);
+
+  // Load mock initially
+  useEffect(() => {
+    applyResponseToState(MOCK_RESPONSE);
+
+    const onQueryPoint = (event) => {
+      const { query, lat, lon } = event.detail || {};
+      if (query) setQueryValue(query);
+      // simulate submit with override
+      const fakeEvent = { preventDefault: () => { } };
+      handleSubmit(fakeEvent, lat, lon);
+    };
+    window.addEventListener('query:point', onQueryPoint);
+    return () => window.removeEventListener('query:point', onQueryPoint);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Calculate filtered rows
+  const filteredRows = useMemo(() => {
+    if (!rows || rows.length === 0) return [];
+    return rows.filter(row => {
+      return Object.entries(valueFilters).every(([key, { min, max }]) => {
+        if (row[key] === undefined || row[key] === null) return true;
+
+        // Handle Date filtering
+        const paramDef = parameters.find(p => p.key === key);
+        if (paramDef && paramDef.type === 'date') {
+          const rowVal = Date.parse(row[key]);
+          if (isNaN(rowVal)) return true;
+          return rowVal >= min && rowVal <= max;
+        }
+
+        const val = Number(row[key]);
+        return val >= min && val <= max;
+      });
+    });
+  }, [rows, valueFilters, parameters]);
+
+  // Listener for show-3D event
+  useEffect(() => {
+    const onShow3D = (ev) => {
+      const { center, rows: evRows } = ev.detail || {};
+      const pts = (evRows && evRows.length) ? evRows : filteredRows;
+      // optional global copy
+      window.__CURRENT_OCEAN_ROWS__ = pts;
+      setThreeDPoints(pts);
+      setThreeDCenter(center || { lat: 5, lon: 75, zoom: 3 });
+      setShow3D(true);
+    };
+    window.addEventListener('map:show3d', onShow3D);
+    return () => window.removeEventListener('map:show3d', onShow3D);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredRows]); // Updated dependency to filteredRows
+
+  function applyResponseToState(resp) {
+    let paramList = [];
+    const bounds = {};
+    const initValueFilters = {};
+
+    if (resp.rows && resp.rows.length > 0) {
+      const firstRow = resp.rows[0];
+
+      // 1. Identify standard parameters (Numeric)
+      Object.keys(firstRow).forEach((originalKey) => {
+        const normalizedKey = originalKey.toLowerCase().trim();
+
+        // Check if the normalized key exists in our schema map
+        if (PARAMETER_SCHEMA_MAP[normalizedKey] && !isNaN(Number(firstRow[originalKey]))) {
+          const [label, unit, color] = PARAMETER_SCHEMA_MAP[normalizedKey];
+
+          // Determine type: 'depth' for depth/pressure, 'number' for others
+          let type = 'number';
+          if (['depth', 'depth_m', 'depth m', 'pressure', 'pres', 'max_depth', 'min_depth'].includes(normalizedKey)) {
+            type = 'depth';
+          }
+
+          paramList.push({ key: originalKey, label, unit, color, type });
+        }
+      });
+
+      // 2. Identify Time/Date Dimension (juld)
+      // We look for 'juld', 'time', or 'date'
+      const timeKey = Object.keys(firstRow).find(k => ['juld', 'time', 'date'].includes(k.toLowerCase()));
+      if (timeKey) {
+        // Verify it looks like a date
+        const sampleVal = firstRow[timeKey];
+        if (sampleVal && !isNaN(Date.parse(sampleVal))) {
+          paramList.unshift({ // Add to top
+            key: timeKey,
+            label: 'Time / Date',
+            unit: '',
+            color: 'gray',
+            type: 'date'
+          });
+        }
+      }
+
+      // Fallback if no params found but max_temp exists (checking variations)
+      if (paramList.length === 0) {
+        const fallbackKeys = ['max_temp', 'max_temperature', 'maximum_temperature', 'temp', 'temperature'];
+        const foundKey = fallbackKeys.find(k => Object.keys(firstRow).some(rk => rk.toLowerCase() === k));
+
+        if (foundKey) {
+          // Find the actual key casing from the row
+          const actualKey = Object.keys(firstRow).find(rk => rk.toLowerCase() === foundKey);
+          paramList.push({ key: actualKey, label: 'Temperature', unit: '°C', color: 'red', type: 'number' });
+        }
+      }
+
+      // Calculate bounds for all identified parameters
+      paramList.forEach(param => {
+        const key = param.key;
+        let values = [];
+
+        if (param.type === 'date') {
+          // For dates, convert to timestamps
+          values = resp.rows.map(r => r[key] ? Date.parse(r[key]) : null).filter(v => v !== null && !isNaN(v));
+        } else {
+          // For numbers (and depth)
+          values = resp.rows.map(r => Number(r[key])).filter(v => !isNaN(v));
+        }
+
+        if (values.length > 0) {
+          const min = Math.min(...values);
+          const max = Math.max(...values);
+          bounds[key] = { min, max };
+          initValueFilters[key] = { min, max };
+        }
+      });
+
+    } else {
+      paramList = [{ key: 'max_temp', label: 'Max Temperature', unit: '°C', color: 'red', type: 'number' }];
+    }
+
+    setParameters(paramList);
+    setRows(resp.rows || []);
+    setExplain(resp.explain || '');
+    setSql(resp.sql || '');
+    setParameterBounds(bounds);
+    setValueFilters(initValueFilters);
+
+    // Build initial active filters (toggles)
+    const init = {};
+    let firstParamKey = null;
+    paramList.forEach((p, i) => {
+      // Default active: if it's a number (not date/depth) and it's the first one
+      if (p.type === 'number' && !firstParamKey) firstParamKey = p.key;
+
+      init[p.key] = (activeFilters && activeFilters[p.key]) ?? false;
+    });
+
+    // If no numeric param found, just take the first one
+    if (!firstParamKey && paramList.length > 0) firstParamKey = paramList[0].key;
+
+    if (firstParamKey && Object.values(init).every(v => v === false)) {
+      init[firstParamKey] = true;
+    }
+    setActiveFilters(init);
+    const defaultKeyToVisualize = firstParamKey || 'max_temp';
+
+    dispatchMapUpdate(resp.rows || [], init, defaultKeyToVisualize, paramList, initValueFilters);
+
+    // Optional global for Map2D to read quickly
+    window.__CURRENT_OCEAN_ROWS__ = resp.rows || [];
+  }
+
+  function dispatchMapUpdate(rowsPayload, activeFiltersPayload, paramKey, parametersPayload, valueFiltersPayload) {
+    const detail = {
+      rows: rowsPayload,
+      activeFilters: activeFiltersPayload,
+      paramKey,
+      parameters: parametersPayload,
+      valueFilters: valueFiltersPayload || valueFilters, // Use passed or state
+      timestamp: Date.now(),
+    };
+    window.dispatchEvent(new CustomEvent('ocean:update', { detail }));
+  }
+
+  function dispatchMapCenter(lat, lon, zoom) {
+    window.dispatchEvent(new CustomEvent('map:center', { detail: { lat, lon, zoom } }));
+  }
+
+  function dispatchMapReset() {
+    window.dispatchEvent(new CustomEvent('map:reset'));
+  }
+
+  function toggleFilter(key) {
+    setActiveFilters((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      dispatchMapUpdate(filteredRows, next, key, parameters, valueFilters);
+      return next;
+    });
+  }
+
+  // Update map when value filters change
+  useEffect(() => {
+    // Find currently active parameter for visualization
+    const activeKey = Object.keys(activeFilters).find(k => activeFilters[k]) || parameters[0]?.key;
+    dispatchMapUpdate(filteredRows, activeFilters, activeKey, parameters, valueFilters);
+  }, [filteredRows, activeFilters, parameters, valueFilters]);
+
+
+  async function handleSubmit(e, overrideLat, overrideLon) {
+    e.preventDefault();
+    setLoading(true);
+
+    // API Configuration
+    const API_KEY = "YOUR_API_KEY_HERE"; // Replace with your actual API key
+    const API_URL = "http://127.0.0.1:8000/nl_query";
+    let qaury = {
+      question: queryValue,
+      top_k: 5
+    }
+    try {
+      // Simulate/Make the Axios GET request
+      const resp = await axios.post(API_URL, qaury);
+      console.log("API Response:", resp.data);
+      const data = resp?.data ?? rows;
+
+      if (data && data.rows && data.rows.length) {
+        applyResponseToState(data);
+        if (overrideLat !== undefined) {
+          dispatchMapCenter(parseFloat(overrideLat), parseFloat(overrideLon), 8);
+        }
+      } else {
+        // Fallback to mock response if no data returned
+        console.warn("No data returned from API, using mock response.");
+        applyResponseToState(MOCK_RESPONSE);
+      }
+    } catch (err) {
+      console.error('API request failed, falling back to mock response:', err);
+      applyResponseToState(MOCK_RESPONSE);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Listener for show-3D event
+  useEffect(() => {
+    const onShow3D = (ev) => {
+      const { center, rows: evRows } = ev.detail || {};
+      const pts = (evRows && evRows.length) ? evRows : filteredRows;
+      // optional global copy
+      window.__CURRENT_OCEAN_ROWS__ = pts;
+      setThreeDPoints(pts);
+      setThreeDCenter(center || { lat: 5, lon: 75, zoom: 3 });
+      setShow3D(true);
+    };
+    window.addEventListener('map:show3d', onShow3D);
+    return () => window.removeEventListener('map:show3d', onShow3D);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredRows]); // Updated dependency to filteredRows
+
+  function applyResponseToState(resp) {
+    let paramList = [];
+    const bounds = {};
+    const initValueFilters = {};
+
+    if (resp.rows && resp.rows.length > 0) {
+      const firstRow = resp.rows[0];
+
+      // 1. Identify standard parameters (Numeric)
+      Object.keys(firstRow).forEach((originalKey) => {
+        const normalizedKey = originalKey.toLowerCase().trim();
+
+        // Check if the normalized key exists in our schema map
+        if (PARAMETER_SCHEMA_MAP[normalizedKey] && !isNaN(Number(firstRow[originalKey]))) {
+          const [label, unit, color] = PARAMETER_SCHEMA_MAP[normalizedKey];
+
+          // Determine type: 'depth' for depth/pressure, 'number' for others
+          let type = 'number';
+          if (['depth', 'depth_m', 'depth m', 'pressure', 'pres', 'max_depth', 'min_depth'].includes(normalizedKey)) {
+            type = 'depth';
+          }
+
+          paramList.push({ key: originalKey, label, unit, color, type });
+        }
+      });
+
+      // 2. Identify Time/Date Dimension (juld)
+      // We look for 'juld', 'time', or 'date'
+      const timeKey = Object.keys(firstRow).find(k => ['juld', 'time', 'date'].includes(k.toLowerCase()));
+      if (timeKey) {
+        // Verify it looks like a date
+        const sampleVal = firstRow[timeKey];
+        if (sampleVal && !isNaN(Date.parse(sampleVal))) {
+          paramList.unshift({ // Add to top
+            key: timeKey,
+            label: 'Time / Date',
+            unit: '',
+            color: 'gray',
+            type: 'date'
+          });
+        }
+      }
+
+      // Fallback if no params found but max_temp exists (checking variations)
+      if (paramList.length === 0) {
+        const fallbackKeys = ['max_temp', 'max_temperature', 'maximum_temperature', 'temp', 'temperature'];
+        const foundKey = fallbackKeys.find(k => Object.keys(firstRow).some(rk => rk.toLowerCase() === k));
+
+        if (foundKey) {
+          // Find the actual key casing from the row
+          const actualKey = Object.keys(firstRow).find(rk => rk.toLowerCase() === foundKey);
+          paramList.push({ key: actualKey, label: 'Temperature', unit: '°C', color: 'red', type: 'number' });
+        }
+      }
+
+      // Calculate bounds for all identified parameters
+      paramList.forEach(param => {
+        const key = param.key;
+        let values = [];
+
+        if (param.type === 'date') {
+          // For dates, convert to timestamps
+          values = resp.rows.map(r => r[key] ? Date.parse(r[key]) : null).filter(v => v !== null && !isNaN(v));
+        } else {
+          // For numbers (and depth)
+          values = resp.rows.map(r => Number(r[key])).filter(v => !isNaN(v));
+        }
+
+        if (values.length > 0) {
+          const min = Math.min(...values);
+          const max = Math.max(...values);
+          bounds[key] = { min, max };
+          initValueFilters[key] = { min, max };
+        }
+      });
+
+    } else {
+      paramList = [{ key: 'max_temp', label: 'Max Temperature', unit: '°C', color: 'red', type: 'number' }];
+    }
+
+    setParameters(paramList);
+    setRows(resp.rows || []);
+    setExplain(resp.explain || '');
+    setSql(resp.sql || '');
+    setParameterBounds(bounds);
+    setValueFilters(initValueFilters);
+
+    // Build initial active filters (toggles)
+    const init = {};
+    let firstParamKey = null;
+    paramList.forEach((p, i) => {
+      // Default active: if it's a number (not date/depth) and it's the first one
+      if (p.type === 'number' && !firstParamKey) firstParamKey = p.key;
+
+      init[p.key] = (activeFilters && activeFilters[p.key]) ?? false;
+    });
+
+    // If no numeric param found, just take the first one
+    if (!firstParamKey && paramList.length > 0) firstParamKey = paramList[0].key;
+
+    if (firstParamKey && Object.values(init).every(v => v === false)) {
+      init[firstParamKey] = true;
+    }
+    setActiveFilters(init);
+    const defaultKeyToVisualize = firstParamKey || 'max_temp';
+
+    dispatchMapUpdate(resp.rows || [], init, defaultKeyToVisualize, paramList, initValueFilters);
+
+    // Optional global for Map2D to read quickly
+    window.__CURRENT_OCEAN_ROWS__ = resp.rows || [];
+  }
+
+  function dispatchMapUpdate(rowsPayload, activeFiltersPayload, paramKey, parametersPayload, valueFiltersPayload) {
+    const detail = {
+      rows: rowsPayload,
+      activeFilters: activeFiltersPayload,
+      paramKey,
+      parameters: parametersPayload,
+      valueFilters: valueFiltersPayload || valueFilters, // Use passed or state
+      timestamp: Date.now(),
+    };
+    window.dispatchEvent(new CustomEvent('ocean:update', { detail }));
+  }
+
+  function dispatchMapCenter(lat, lon, zoom) {
+    window.dispatchEvent(new CustomEvent('map:center', { detail: { lat, lon, zoom } }));
+  }
+
+  function dispatchMapReset() {
+    window.dispatchEvent(new CustomEvent('map:reset'));
+  }
+
+  function toggleFilter(key) {
+    setActiveFilters((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      dispatchMapUpdate(filteredRows, next, key, parameters, valueFilters);
+      return next;
+    });
+  }
+
+  // Update map when value filters change
+  useEffect(() => {
+    // Find currently active parameter for visualization
+    const activeKey = Object.keys(activeFilters).find(k => activeFilters[k]) || parameters[0]?.key;
+    dispatchMapUpdate(filteredRows, activeFilters, activeKey, parameters, valueFilters);
+  }, [filteredRows, activeFilters, parameters, valueFilters]);
+
+
+  async function handleSubmit(e, overrideLat, overrideLon) {
+    e.preventDefault();
+    setLoading(true);
+
+    // API Configuration
+    const API_KEY = "YOUR_API_KEY_HERE"; // Replace with your actual API key
+    const API_URL = "http://127.0.0.1:8000/nl_query";
+    let qaury = {
+      question: queryValue,
+      top_k: 5
+    }
+    try {
+      // Simulate/Make the Axios GET request
+      const resp = await axios.post(API_URL, qaury);
+      console.log("API Response:", resp);
+      const data = resp?.data ?? rows;
+
+      if (data && data.rows && data.rows.length) {
+        applyResponseToState(data);
+        if (overrideLat !== undefined) {
+          dispatchMapCenter(parseFloat(overrideLat), parseFloat(overrideLon), 8);
+        }
+      } else {
+        // Fallback to mock response if no data returned
+        console.warn("No data returned from API, using mock response.");
+        applyResponseToState(MOCK_RESPONSE);
+      }
+    } catch (err) {
+      console.error('API request failed, falling back to mock response:', err);
+      applyResponseToState(MOCK_RESPONSE);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#E8F1F2] p-4 font-sans">
+      {/* SEARCH BAR - Enhanced */}
+      <div className="max-w-[1600px] mx-auto mb-8" data-aos="fade-down">
+        <form ref={formRef} onSubmit={handleSubmit}>
+          <div className="bg-gradient-to-r from-white to-gray-50 rounded-2xl shadow-lg border-2 border-[#3C808B]/20 px-8 py-4 flex items-center gap-4 hover:shadow-xl transition-shadow duration-300">
+            <Search className="w-6 h-6 text-[#3C808B]" />
+            <input
+              type="text"
+              name="q"
+              value={queryValue}
+              onChange={(e) => setQueryValue(e.target.value)}
+              placeholder="Search ocean data (e.g., temperature trends, depth profiles, salinity near Sri Lanka)..."
+              className="flex-1 text-gray-800 text-lg placeholder-gray-400 outline-none bg-transparent font-medium"
+            />
+            <input type="hidden" name="p0" value={200} />
+            <input type="hidden" name="p1" value={-36} />
+            <input type="hidden" name="p2" value={-34} />
+            <input type="hidden" name="p3" value={10} />
+
+            <button
+              type="submit"
+              className="flex items-center gap-2 bg-gradient-to-r from-[#3C808B] to-[#2a5f68] text-white px-6 py-2.5 rounded-xl font-semibold hover:from-[#2a5f68] hover:to-[#3C808B] transition-all duration-300 shadow-md hover:shadow-lg"
+            >
+              <img src={logo} alt="OceanIQ Logo" className="w-5 h-5" />
+              {loading ? 'Searching...' : 'Search'}
+            </button>
+
+            <Mic className="w-6 h-6 text-gray-400 cursor-pointer hover:text-[#3C808B] transition-colors" />
+          </div>
+        </form>
+      </div>
+
+      {/* Separator Line */}
+      <div className="max-w-[1600px] mx-auto mb-8" data-aos="fade">
+        <div className="h-0.5 bg-gradient-to-r from-transparent via-[#3C808B]/40 to-transparent rounded-full"></div>
+      </div>
+
+      {/* MAIN GRID */}
+      <div className="max-w-[1600px] mx-auto grid grid-cols-12 gap-6">
+        {/* LEFT COLUMN */}
+        <div className="col-span-12 lg:col-span-9 flex flex-col gap-6">
+
+          {/* AI Summary Section (New) */}
+          <div data-aos="fade-down">
+            <AISummary data={filteredRows} />
+          </div>
+
+          {/* Map Section Header - Enhanced */}
+          <div className="bg-gradient-to-r from-[#3C808B]/5 to-transparent rounded-2xl p-6 border-l-4 border-[#3C808B]" data-aos="fade-right">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="bg-gradient-to-br from-[#3C808B] to-[#2a5f68] p-2 rounded-lg shadow-md">
+                <Globe className="w-6 h-6 text-white" />
+              </div>
+              <h2 className="text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-600 bg-clip-text text-transparent">Interactive Ocean Map</h2>
+              <div className="h-1 flex-1 bg-gradient-to-r from-[#3C808B] to-transparent rounded"></div>
+            </div>
+            <p className="text-gray-600 ml-14 flex items-center gap-2">
+              <span className="text-[#3C808B] font-semibold">•</span>
+              Switch between 2D and 3D views • Visualize ocean data with dynamic filtering
+            </p>
+          </div>
+
+          {/* Map Component (Conditional) */}
+          <div data-aos="zoom-in">
+            {show3D ? (
+              <Map3D
+                center={threeDCenter}
+                points={threeDPoints}
+                parameters={parameters}
+                activeFilters={activeFilters}
+                onClose={() => setShow3D(false)}
+              />
+            ) : (
+              <div className="w-full h-[500px] bg-white rounded-xl overflow-hidden shadow-md border border-gray-200 relative">
+                <Map2D />
+              </div>
+            )}
+          </div>
+
+          {/* Visualization Section Header - Enhanced */}
+          <div className="mt-8 bg-gradient-to-r from-[#3C808B]/5 to-transparent rounded-2xl p-6 border-l-4 border-[#3C808B]" data-aos="fade-right" data-aos-delay="100">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="bg-gradient-to-br from-[#3C808B] to-[#2a5f68] p-2 rounded-lg shadow-md">
+                <TrendingUp className="w-6 h-6 text-white" />
+              </div>
+              <h2 className="text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-600 bg-clip-text text-transparent">Data Visualization & Trends</h2>
+              <div className="h-1 flex-1 bg-gradient-to-r from-[#3C808B] to-transparent rounded"></div>
+            </div>
+            <p className="text-gray-600 ml-14 flex items-center gap-2">
+              <span className="text-[#3C808B] font-semibold">•</span>
+              Explore interactive charts, depth profiles, and time series analysis
+            </p>
+          </div>
+
+          <div data-aos="fade-up" data-aos-delay="200">
+            <DataVisualization
+              points={filteredRows}
+              activeFilters={activeFilters}
+              parameters={parameters}
+            />
+          </div>
+
+          <div data-aos="fade-up" data-aos-delay="300">
+            <SummarySection points={filteredRows} />
+          </div>
+        </div>
+
+        {/* RIGHT: Filters */}
+        <div className="col-span-12 lg:col-span-3" data-aos="fade-left">
+          <FilterPage
+            parameters={parameters}
+            activeFilters={activeFilters}
+            toggleFilter={toggleFilter}
+            setMapCenter={dispatchMapCenter}
+            resetMap={dispatchMapReset}
+            parameterBounds={parameterBounds}
+            valueFilters={valueFilters}
+            setValueFilters={setValueFilters}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

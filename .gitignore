@@ -1,0 +1,46 @@
+# System Files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment Variables
+.env
+.env.local
+.env.test
+.env.production
+.env.development
+
+# Node.js
+node_modules/
+dist/
+coverage/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Specific Project Files (Frontend)
+Frontend/vite.config.ts
+Frontend/vite.config.js
+Frontend/tailwind.config.js
+Frontend/postcss.config.js
+Frontend/package-lock.json
+
+# Specific Project Files (Backend)
+Backend/dist/
+Backend/logs/
+Backend/ServiceAccount.json
+
+# Secrets
+ServiceAccount.json
+Backend/ServiceAccount.json
+.env
+*.key
+*.pem
